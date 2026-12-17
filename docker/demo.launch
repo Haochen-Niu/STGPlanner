@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<!-- Headless STGPlanner demo: the three upstream launch files from the README
+     (sim_env, explorer, robot_move) in one, without RViz and the matplotlib plotter.
+     max_time (s, wall clock) stops the exploration through visualization_tools/exploration_data. -->
+<launch>
+    <arg name="world" default="Scene4"/>
+    <arg name="max_time" default="600"/>
+
+    <!-- 1. Gazebo + Jackal (roslaunch exploration_manager sim_env.launch world:=Scene4) -->
+    <include file="$(find exploration_manager)/launch/sim_env.launch">
+        <arg name="world" value="$(arg world)"/>
+        <arg name="gazebo_gui" value="false"/>
+    </include>
+
+    <!-- 2. Robot movement stack (roslaunch exploration_manager robot_move.launch) -->
+    <include file="$(find exploration_manager)/launch/robot_move.launch"/>
+
+    <!-- 3. Explorer (exploration_manager explorer.launch) minus RViz and realTimePlot.py -->
+    <node pkg="planner" type="topo_planner_node" name="topo_planner_node" output="log">
+        <remap from="/odometry" to="/base_link/odometry"/>
+        <remap from="/explorer_inited" to="/explorer_node/explorer_inited"/>
+        <remap from="point_cloud" to="/jackal/velodyne/velodyne_points"/>
+        <remap from="sensor_odometry" to="/sensor_to_world/odometry"/>
+        <remap from="/base_odometry" to="/base_link/odometry"/>
+        <remap from="/terrain_map" to="/traversability_analysis_node/terrain_map"/>
+        <rosparam file="$(find planner)/resource/topo_planner_$(arg world).yaml" command="load"/>
+    </node>
+
+    <node pkg="exploration_manager" type="explorer_node" name="explorer_node" output="screen">
+        <remap from="/odometry" to="/base_link/odometry"/>
+        <remap from="/vehicle_execute" to="/path_execution_node/vehicle_execute"/>
+        <remap from="/vehicle_stop" to="/path_execution_node/vehicle_stop"/>
+        <remap from="/topo_planner" to="/topo_planner_node/topo_planner"/>
+        <param name="run_mode" value="kSim"/>
+        <param name="frame_id" value="world"/>
+        <param name="init_motion_enable" value="true"/>
+        <param name="init_x" value="3.0"/>
+        <param name="init_y" value="0.1"/>
+        <param name="init_z" value="0"/>
+        <param name="init_need_time" value="2"/>
+        <param name="map_area" value="0"/>
+    </node>
+
+    <node pkg="visualization_tools" type="exploration_data" name="exploration_data" output="screen">
+        <remap from="/explorer_inited" to="/explorer_node/explorer_inited"/>
+        <remap from="/explorer_finish" to="/explorer_node/explorer_finish"/>
+        <remap from="/odometry" to="/base_link/odometry"/>
+        <remap from="/ufomap_and_frontiers" to="/topo_planner_node/ufomap_and_frontiers"/>
+        <remap from="/iteration_time" to="/topo_planner_node/iteration_time"/>
+        <param name="max_time" value="$(arg max_time)"/>
+    </node>
+</launch>
